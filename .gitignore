@@ -1,0 +1,4 @@
+# Yalnızca bu bilgisayardaki araçların dosyaları
+.claude/
+desktop.ini
+Thumbs.db
