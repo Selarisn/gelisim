@@ -7,7 +7,7 @@
 // yazman gereken değeri söyler.
 // =============================================================
 
-const VERSION = '4aba2c3cbd';
+const VERSION = '12329020d4';
 const CACHE = `gelisim-${VERSION}`;
 
 const FILES = [
@@ -18,10 +18,13 @@ const FILES = [
   'js/counter.js',
   'js/dates.js',
   'js/levels.js',
+  'js/merge.js',
   'js/store.js',
+  'js/sync.js',
   'js/ui.js',
   'js/ui-chart.js',
   'js/ui-counter.js',
+  'js/ui-data.js',
   'js/ui-levels.js',
   'icons/icon-180.png',
   'icons/icon-192.png',
@@ -45,7 +48,8 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  // Eşitleme istekleri GitHub'a doğrudan gider
+  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== location.origin) return;
   event.respondWith(
     caches
       .open(CACHE)

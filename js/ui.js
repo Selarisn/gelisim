@@ -49,6 +49,28 @@ export function checkRow({ title, tone, checked, side, disabled, onToggle }) {
   );
 }
 
+// Günde birden fazla kez işaretlenen satır. Diğerleriyle aynı görünür, farkı
+// sayı kutucuğudur: satır sayıyı artırır, kutucuk sayıyı düzeltmeyi açar.
+export function countRow({ title, tone, count, side, onAdd, onCount }) {
+  const number = h('button', { type: 'button', class: 'count', onclick: onCount });
+  const points = h('span', { class: 'row-side' });
+  const add = h(
+    'button',
+    { type: 'button', class: 'row-hit', onclick: onAdd },
+    h('span', { class: 'box' }, tick()),
+    h('span', { class: 'row-title' }, title, h('span', { class: 'visually-hidden' }, ', bir kez daha ekle')),
+  );
+  const el = h('div', { class: `row ${tone}` }, add, number, points);
+  const update = (next) => {
+    el.classList.toggle('on', next.count > 0);
+    if (number.textContent !== String(next.count)) number.replaceChildren(h('span', {}, String(next.count)));
+    number.setAttribute('aria-label', `${title}: bugün ${next.count} kez, sayıyı değiştir`);
+    points.textContent = next.side;
+  };
+  update({ count, side });
+  return { el, update };
+}
+
 // Rakamı, eskisini kaydırıp yenisini getirerek değiştirir
 export function rollNumber(el, text, up) {
   if (el.dataset.value === text) return;

@@ -1,30 +1,41 @@
 // =============================================================
 // app.js
 // Uygulamanın başladığı yer: veriyi yükler, sekmeleri yönetir,
-// gün değişince ekranı yeniler, yedek almayı sağlar.
+// gün değişince ekranı yeniler, cihazları eşitler.
 // =============================================================
 
 import { dayKey, isLateNight } from './dates.js';
 import { isPending, refreshLevel } from './levels.js';
-import { load, parseState, save } from './store.js';
+import { same } from './merge.js';
+import { STORAGE_KEY, load, save } from './store.js';
+import { createSync } from './sync.js';
 import { createCounterPage } from './ui-counter.js';
+import { openData } from './ui-data.js';
 import { createLevelsPage } from './ui-levels.js';
-import { h, openSheet, svg, toast } from './ui.js';
+import { h, svg, toast } from './ui.js';
 
 // Sayfaların ortak kullandığı nesne
 const app = {
   state: load(localStorage),
   today: dayKey(),
 
-  // Yeni durumu hem belleğe hem telefona yazar
+  // Yeni durumu belleğe ve bu cihaza yazar, sonra diğerlerine gönderir
   commit(next) {
     app.state = next;
     updateDot();
     try {
       save(localStorage, next);
     } catch {
-      toast('Kaydedilemedi. Telefonunda boş yer olduğundan emin ol.');
+      toast('Kaydedilemedi. Cihazında boş yer olduğundan emin ol.');
     }
+    sync.queue();
+  },
+
+  // Yedekten dönme
+  restore(next) {
+    app.commit(next);
+    reviewLevel();
+    app.render();
   },
 
   render() {
@@ -44,7 +55,7 @@ const app = {
     const dots = [5, 12, 19].map((cx) => svg('circle', { cx, cy: 12, r: 1.8 }));
     return h(
       'button',
-      { type: 'button', class: 'icon-button', 'aria-label': 'Yedekleme', onclick: openBackup },
+      { type: 'button', class: 'icon-button', 'aria-label': 'Eşitleme ve yedek', onclick: () => openData(app, sync) },
       svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...dots),
     );
   },
@@ -77,104 +88,80 @@ function updateDot() {
   document.getElementById('pending-dot').hidden = !isPending(app.state.levels.at(-1), app.today);
 }
 
-// ---- Gün değişimi ---------------------------------------------
-let late = isLateNight(); // gece notu görünüyor mu
+// ---- Eşitleme -------------------------------------------------
+const sync = createSync({
+  storage: localStorage,
+  request: (...args) => fetch(...args),
+  today: () => dayKey(),
+  onState: adopt,
+  onStatus(status) {
+    if (status === 'syncing') return;
+    // Kullanıcının düzeltmesi gereken hata varsa ••• üstünde nokta çıkar
+    const needsUser = !['ok', 'offline', 'github'].includes(status);
+    document.documentElement.classList.toggle('sync-problem', needsUser);
+  },
+});
 
-// Son bölümün serisini kontrol eder, gün kaçırıldıysa başa döndürür
-function refreshDay() {
-  app.today = dayKey();
-  late = isLateNight();
+// Diğer cihazdan ya da sekmeden gelen hâli gösterir
+function adopt(next) {
+  if (same(next, app.state)) return;
+  app.state = next;
   updateDot();
-  const last = app.state.levels.at(-1);
-  if (!last) return;
-  const next = refreshLevel(last, app.today);
-  if (next !== last) app.commit({ ...app.state, levels: [...app.state.levels.slice(0, -1), next] });
-}
-
-function checkDay() {
-  if (document.hidden || (dayKey() === app.today && isLateNight() === late)) return;
-  refreshDay();
   app.render();
 }
 
-// Uygulama arka plandan dönünce ve açıkken saat 00.00 ya da 04.30 olunca
-document.addEventListener('visibilitychange', checkDay);
-setInterval(checkDay, 15_000);
+// Uygulama başka sekmede de açıksa oradaki değişikliği al
+window.addEventListener('storage', (e) => {
+  if (e.key === STORAGE_KEY && e.newValue) adopt(load(localStorage));
+});
 
-// ---- Yedekleme ------------------------------------------------
-async function shareBackup() {
-  const text = JSON.stringify(app.state, null, 2);
-  const file = new File([text], `gelisim-yedek-${app.today}.json`, { type: 'application/json' });
-  // iPhone'da paylaşma menüsü açılır, oradan "Dosyalar'a Kaydet" seçilir
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-      return;
-    } catch (error) {
-      if (error.name === 'AbortError') return; // kullanıcı vazgeçti
-    }
+// ---- Gün değişimi ---------------------------------------------
+let late = isLateNight(); // gece notu görünüyor mu
+
+// Geçen günleri değerlendirir: kaçırıldıysa can gider ya da başa dönülür
+function reviewLevel() {
+  const last = app.state.levels.at(-1);
+  if (!last) return;
+  const next = refreshLevel(last, app.today);
+  if (next === last) return;
+  app.commit({ ...app.state, levels: [...app.state.levels.slice(0, -1), next] });
+  app.render();
+}
+
+// Dün diğer cihazda bitmiş olabilir. Boşuna can gitti görünmesin diye
+// önce eşitlenir; internet yavaşsa 4 saniyeden fazla beklenmez.
+async function startDay() {
+  app.today = dayKey();
+  late = isLateNight();
+  updateDot();
+  app.render();
+  if (sync.info && navigator.onLine) {
+    await Promise.race([sync.run(), new Promise((resolve) => setTimeout(resolve, 4000))]);
   }
-  const url = URL.createObjectURL(file);
-  h('a', { href: url, download: file.name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  reviewLevel();
 }
 
-function openBackup() {
-  openSheet('Yedekleme', (close) => {
-    const result = h('div', { class: 'stack', 'aria-live': 'polite' });
-
-    async function readBackup() {
-      const file = input.files[0];
-      input.value = ''; // aynı dosya tekrar seçilebilsin
-      if (!file) return;
-      let restored;
-      try {
-        restored = parseState(await file.text());
-      } catch {
-        result.replaceChildren(h('p', { class: 'error' }, 'Bu dosya bir Gelişim yedeği değil ya da bozulmuş.'));
-        return;
-      }
-      const replace = () => {
-        app.commit(restored);
-        refreshDay();
-        close();
-        app.render();
-        toast('Yedek geri yüklendi.');
-      };
-      const days = Object.keys(restored.log).length;
-      result.replaceChildren(
-        h(
-          'p',
-          {},
-          `Yedekte ${restored.entries.length} girdi, ${days} günlük kayıt ve ${restored.levels.length} bölüm var. Şu anki verilerin yerine geçecek.`,
-        ),
-        h('button', { type: 'button', class: 'danger', onclick: replace }, 'Şu anki verileri değiştir'),
-      );
-    }
-
-    const input = h('input', {
-      type: 'file',
-      accept: '.json,application/json',
-      class: 'visually-hidden',
-      'aria-label': 'Yedek dosyası',
-      onchange: readBackup,
-    });
-
-    return h(
-      'div',
-      { class: 'stack' },
-      h('p', { class: 'hint' }, 'Verilerin yalnızca bu telefonda durur. Uygulamayı silersen onlar da silinir, arada bir yedek al.'),
-      h('button', { type: 'button', class: 'primary', onclick: shareBackup }, 'Yedek al'),
-      h('button', { type: 'button', class: 'secondary', onclick: () => input.click() }, 'Yedekten geri yükle'),
-      input,
-      result,
-    );
-  });
+function checkDay() {
+  if (document.hidden || (dayKey() === app.today && isLateNight() === late)) return false;
+  startDay();
+  return true;
 }
+
+// Uygulama arka plandan dönünce ve açıkken saat 00.00 ya da 04.30 olunca
+// gün yenilenir. Ekrandan ayrılırken bekleyen değişiklikler gönderilir.
+document.addEventListener('visibilitychange', () => {
+  if (!checkDay()) sync.run();
+});
+window.addEventListener('online', () => sync.run());
+setInterval(checkDay, 15_000);
+// Açık duran ekran diğer cihazda işaretlenenleri de göstersin
+setInterval(() => {
+  if (!document.hidden) sync.run();
+}, 60_000);
 
 // ---- Başlangıç ------------------------------------------------
-refreshDay();
 showTab('counter');
+startDay();
 
 // iPhone'da Safari sekmesi ile ana ekran uygulamasının kayıtları ayrıdır.
 // navigator.standalone yalnızca iPhone ve iPad'de vardır.

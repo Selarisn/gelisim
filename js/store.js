@@ -16,7 +16,11 @@ const isText = (v) => typeof v === 'string' && v.length > 0;
 const isPoints = (v) => Number.isInteger(v) && v !== 0;
 const isCount = (v) => Number.isInteger(v) && v >= 0;
 
-const isEntry = (e) => isObject(e) && isText(e.id) && isText(e.title) && isPoints(e.points);
+const isEntry = (e) =>
+  isObject(e) && isText(e.id) && isText(e.title) && isPoints(e.points) && (e.multi === undefined || e.multi === true);
+
+const isMark = (i) =>
+  isObject(i) && isText(i.title) && isPoints(i.points) && (i.count === undefined || (isCount(i.count) && i.count > 0));
 
 const isLog = (log) =>
   isObject(log) &&
@@ -24,7 +28,7 @@ const isLog = (log) =>
     ([day, items]) =>
       isDayKey(day) &&
       isObject(items) &&
-      Object.values(items).every((i) => isObject(i) && isText(i.title) && isPoints(i.points)),
+      Object.values(items).every(isMark),
   );
 
 // Her sürümde aynı olan alanlar
@@ -57,9 +61,11 @@ const isLevel = (l) =>
 
 const isOldLevel = (l) => isBaseLevel(l) && isCount(l.seen);
 
-// Yazıyı duruma çevirir. Dosya bozuksa veya başka bir uygulamanınsa hata verir.
-export function parseState(text) {
-  const data = JSON.parse(text);
+// Dosya bozuksa veya başka bir uygulamanınsa hata verir
+export const parseState = (text) => checkState(JSON.parse(text));
+
+// Okunan nesneyi denetler, eski sürümse yenisine çevirir
+export function checkState(data) {
   const valid =
     isObject(data) &&
     (data.version === VERSION || data.version === 1) &&

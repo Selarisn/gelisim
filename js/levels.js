@@ -82,7 +82,14 @@ export function refreshLevel(level, today) {
 
   for (let day = addDays(level.reviewed, 1); day < today; day = addDays(day, 1)) {
     next.reviewed = day;
-    if (done.has(day)) continue;
+    if (done.has(day)) {
+      // Kaçırılandan sonra gün bitirilmiş, mesajı kalkar
+      next.lost = 0;
+      next.spent = 0;
+      const days = runDays(next).filter((d) => d <= day);
+      if (days.length >= next.days) return { ...next, completedOn: day };
+      continue;
+    }
     const reached = runDays(next).filter((d) => d < day).length;
     if (reached === 0) {
       // Henüz başlanmamış: kaybedecek bir şey yok, can da gitmez
@@ -99,6 +106,27 @@ export function refreshLevel(level, today) {
     }
   }
   return next;
+}
+
+// Başka cihazdan gelen günler eklenince: can ve ilerlemeyi yeniden hesaplar.
+//   source    hesabı bu günlerle çelişmeyen kayıt, yoksa baştan sayılır
+//   finishes  cihazların bildirdiği bitiş günleri, artık geçerli olmayabilir
+export function replayLevel(level, source, finishes, today) {
+  const { runStart, missed, reviewed, best, lost, spent } = source ?? createLevel(level, level.startDay);
+  const next = { ...level, runStart, missed, reviewed, best, lost, spent, completedOn: null };
+  const doneBy = (l, day) => runDays(l).filter((d) => d <= day).length;
+
+  const finish = finishes.filter((d) => d && next.doneDays.includes(d) && doneBy(next, d) >= next.days).sort()[0];
+  if (finish) return { ...next, completedOn: finish };
+  if (doneBy(next, reviewed) >= next.days) return { ...next, completedOn: runDays(next)[next.days - 1] };
+
+  const result = refreshLevel(next, today);
+  if (result.completedOn) return result;
+  const days = runDays(result);
+  if (days.length >= result.days) return { ...result, completedOn: days[result.days - 1] };
+  // O günden bir işaret varsa kaçırma mesajı zaten görülmüştür
+  const touched = result.checks.day > result.reviewed && result.checks.ids.length > 0;
+  return touched ? { ...result, lost: 0, spent: 0 } : result;
 }
 
 // Bugünün işaretlerine bakıp günü (ve belki bölümü) bitmiş ya da bitmemiş sayar

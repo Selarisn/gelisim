@@ -3,7 +3,7 @@
 Günlük sayaç ve bölümlerle kişisel gelişim takibi. Telefonun ana ekranına eklenen, internetsiz de çalışan küçük bir web uygulaması.
 
 - Bağımlılık yok: düz HTML, CSS ve JavaScript
-- Veriler yalnızca kullanılan cihazda saklanır, hiçbir yere gönderilmez
+- Veriler cihazda saklanır. İstenirse cihazlar, kullanıcının kendi GitHub hesabındaki gizli `gelisim-veri` deposunda eşitlenir
 
 ## Çalıştırma
 

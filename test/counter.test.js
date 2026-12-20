@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addEntry, columns, dayRows, removeEntry, summarize, toggleEntry, updateEntry } from '../js/counter.js';
+import { addEntry, columns, dayRows, removeEntry, setCount, summarize, toggleEntry, updateEntry } from '../js/counter.js';
 import { emptyState } from '../js/store.js';
 
 const TODAY = '2026-12-20'; // pazar
@@ -73,4 +73,36 @@ test('grafik sütunları dönemin toplamıyla tutar', () => {
   }
   const wednesday = columns(s, 'week', TODAY)[2];
   assert.deepEqual(wednesday, { key: '2026-12-16', positive: 1, negative: 2, current: false });
+});
+
+test('çok kezlik girdide her dokunuş sayıyı ve puanı artırır', () => {
+  let s = addEntry(emptyState(), { title: 'Su iç', points: 1, multi: true });
+  s = addEntry(s, { title: 'Abur cubur', points: -2, multi: true });
+  const [water, snack] = s.entries.map((e) => e.id);
+  for (let i = 0; i < 3; i += 1) s = toggleEntry(s, water, TODAY);
+  s = toggleEntry(toggleEntry(s, snack, TODAY), snack, TODAY);
+  assert.deepEqual(dayRows(s, TODAY).map((r) => [r.count, r.checked]), [[3, true], [2, true]]);
+  const sum = summarize(s, 'week', TODAY);
+  assert.deepEqual([sum.positive, sum.negative, sum.rows[0].count], [3, 4, 3]);
+  assert.deepEqual(columns(s, 'week', TODAY).at(-1), { key: TODAY, positive: 3, negative: 4, current: true });
+  assert.equal(dayRows(s, '2026-12-21')[0].count, 0);
+
+  s = setCount(s, water, TODAY, 1);
+  assert.equal(summarize(s, 'day', TODAY).positive, 1);
+  s = setCount(setCount(s, water, TODAY, 0), snack, TODAY, 0);
+  assert.deepEqual(s.log, {});
+  assert.equal(setCount(s, water, TODAY, 500).log[TODAY][water].count, 99);
+});
+
+test('girdi sonradan çok kezliğe çevrilince bugünkü işaret 1 sayılır', () => {
+  let { s, english } = setup();
+  s = toggleEntry(s, english, TODAY);
+  s = updateEntry(s, english, { title: 'İngilizce', points: 1, multi: true });
+  assert.equal(dayRows(s, TODAY)[0].count, 1);
+  s = toggleEntry(s, english, TODAY);
+  assert.equal(dayRows(s, TODAY)[0].count, 2);
+  // Geri çevrilince geçmişteki sayı durur, dokunmak işareti kaldırır
+  s = updateEntry(s, english, { title: 'İngilizce', points: 1 });
+  assert.equal(summarize(s, 'day', TODAY).positive, 2);
+  assert.equal(dayRows(toggleEntry(s, english, TODAY), TODAY)[0].checked, false);
 });

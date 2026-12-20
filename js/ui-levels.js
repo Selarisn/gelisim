@@ -5,7 +5,7 @@
 
 import { dayLabel, isLateNight } from './dates.js';
 import {
-  checkedIds, createLevel, editLevel, isTodayDone, lives, livesFor, nextStartDay, progress, toggleTask,
+  checkedIds, createLevel, editLevel, isTodayDone, lives, livesFor, nextStartDay, progress, refreshLevel, toggleTask,
 } from './levels.js';
 import { checkRow, h, lateNote, numberChoice, openSheet, svg } from './ui.js';
 
@@ -366,7 +366,8 @@ export function createLevelsPage(app) {
   }
 
   function onToggle(taskId, button) {
-    const before = current();
+    // Eşitleme beklenirken dün henüz değerlendirilmemiş olabilir
+    const before = refreshLevel(current(), app.today);
     const level = toggleTask(before, taskId, app.today);
     replaceCurrent(level);
     const dayChanged = isTodayDone(before, app.today) !== isTodayDone(level, app.today);
@@ -471,9 +472,11 @@ export function createLevelsPage(app) {
           return;
         }
         if (level) {
-          // Form açıkken gün değişmiş olabilir, o yüzden güncel bölümü kullan
-          replaceCurrent(editLevel(current(), data, app.today));
-        } else {
+          // Form açıkken gün değişmiş ya da diğer cihazdan yenisi gelmiş
+          // olabilir, o yüzden güncel bölümü kullan
+          const latest = current();
+          if (latest?.id === level.id) replaceCurrent(editLevel(refreshLevel(latest, app.today), data, app.today));
+        } else if (!current() || current().completedOn) {
           const next = createLevel(data, nextStartDay(current(), app.today));
           app.commit({ ...app.state, levels: [...app.state.levels, next] });
         }

@@ -75,12 +75,24 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .late { font-size: 14px; opacity: 0.8; }
 
 .icon-button {
+  position: relative;
   width: 44px;
   height: 44px;
   margin-right: -10px;
   color: var(--muted);
 }
 .icon-button svg { display: block; width: 24px; margin: auto; fill: currentColor; }
+
+.sync-problem .icon-button::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--neg);
+}
 
 .install {
   padding: calc(env(safe-area-inset-top) + 12px) 20px 12px;
@@ -217,13 +229,13 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
   --on-solid: var(--level-ink);
 }
 button.row:active:not(:disabled) { transform: scale(0.98); }
-.row[aria-checked='true'], .row.past { background: var(--solid); color: var(--on-solid); }
+.row:is([aria-checked='true'], .on), .row.past { background: var(--solid); color: var(--on-solid); }
 .row:disabled { cursor: default; color: var(--muted); }
 
 .row-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .row-title small { display: block; font-size: 14px; font-weight: 500; }
 .row-side { font-weight: 700; color: var(--tone); font-variant-numeric: tabular-nums; }
-.row[aria-checked='true'] .row-side { color: inherit; }
+.row:is([aria-checked='true'], .on) .row-side { color: inherit; }
 .row-action { color: var(--muted); font-size: 15px; }
 
 .box {
@@ -244,9 +256,37 @@ button.row:active:not(:disabled) { transform: scale(0.98); }
   stroke-linejoin: round;
 }
 .box path { stroke-dasharray: 20; stroke-dashoffset: 20; opacity: 0; }
-.row[aria-checked='true'] .box { background: var(--on-solid); border-color: var(--on-solid); animation: box-pop 0.35s var(--pop); }
-.row[aria-checked='true'] .box path { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 0.25s 0.08s ease-out; }
+.row:is([aria-checked='true'], .on) .box { background: var(--on-solid); border-color: var(--on-solid); animation: box-pop 0.35s var(--pop); }
+.row:is([aria-checked='true'], .on) .box path { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 0.25s 0.08s ease-out; }
 @keyframes box-pop { from { transform: scale(0.7); } }
+
+/* Günde birden fazla kez: satırın tamamı sayıyı artırır, kutucuk ayrı düğmedir */
+div.row { position: relative; }
+.row-hit { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; text-align: left; }
+.row-hit::after { content: ''; position: absolute; inset: 0; border-radius: 18px; }
+.row-hit:focus-visible { outline: none; }
+.row-hit:focus-visible::after { outline: 3px solid var(--ink); outline-offset: 2px; }
+div.row:has(.row-hit:active) { transform: scale(0.98); }
+.count {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  min-width: 36px;
+  height: 32px;
+  padding: 0 7px;
+  border: 2px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.count::after { content: ''; position: absolute; inset: -8px; } /* parmak için daha geniş alan */
+.count span { display: block; animation: box-pop 0.35s var(--pop); }
+
+.stepper { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; text-align: center; }
+.stepper .secondary { font-size: 26px; line-height: 1; }
+.stepper .secondary:disabled { opacity: 0.4; cursor: default; }
+.stepper-number { font-size: 44px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 
 /* Geçilen bölüm: kendi renginde, dokununca içeriği açılır */
 .row.past { min-height: 76px; }
@@ -438,6 +478,13 @@ button.row:active:not(:disabled) { transform: scale(0.98); }
 
 form, .stack { display: grid; gap: 20px; }
 .stack:empty { display: none; }
+.stack .stack { gap: 12px; }
+.stack.wide { gap: 32px; }
+.stack h3 { margin: 0; }
+.steps { display: grid; gap: 12px; margin: 0; padding-left: 24px; }
+.steps a { color: inherit; font-weight: 700; }
+button:disabled { opacity: 0.6; cursor: default; }
+.row:disabled { opacity: 1; }
 .field span, legend { display: block; margin-bottom: 8px; padding: 0; color: var(--muted); font-size: 15px; font-weight: 600; }
 input[type='text'], input[type='number'] {
   width: 100%;

@@ -3,12 +3,15 @@
 // 1. sayfa: yeşil ve kırmızı sayaç, kutucuklar, girdi formu.
 // =============================================================
 
-import { addEntry, dayRows, removeEntry, summarize, toggleEntry, updateEntry } from './counter.js';
+import { MAX_COUNT, addEntry, dayRows, removeEntry, setCount, summarize, toggleEntry, updateEntry } from './counter.js';
 import { PERIODS, isLateNight, periodLabel } from './dates.js';
 import { createChart } from './ui-chart.js';
-import { checkRow, h, lateNote, numberChoice, openSheet, rollNumber, signed } from './ui.js';
+import { checkRow, countRow, h, lateNote, numberChoice, openSheet, rollNumber, signed } from './ui.js';
 
 const toneOf = (points) => (points > 0 ? 'pos' : 'neg');
+
+// Üç kez yapılan +1'lik girdi +3 yazar ki liste ile toplam tutsun
+const sideOf = (row) => signed(row.points * Math.max(row.count, 1));
 
 export function createCounterPage(app) {
   let period = 'day';
@@ -92,11 +95,12 @@ export function createCounterPage(app) {
         h('span', { class: 'row-action' }, 'Değiştir'),
       );
     }
+    if (row.multi) return multiItem(row);
     const item = checkRow({
       title: row.title,
       tone: toneOf(row.points),
       checked: row.checked,
-      side: signed(row.points),
+      side: sideOf(row),
       onToggle: () => {
         app.commit(toggleEntry(app.state, row.id, app.today));
         const now = dayRows(app.state, app.today).find((r) => r.id === row.id);
@@ -108,11 +112,48 @@ export function createCounterPage(app) {
         // Listeyi baştan çizmiyoruz ki işaretin animasyonu görünsün
         item.setAttribute('aria-checked', String(now.checked));
         item.className = `row ${toneOf(now.points)}`;
-        item.querySelector('.row-side').textContent = signed(now.points);
+        item.querySelector('.row-side').textContent = sideOf(now);
         renderScore();
       },
     });
     return item;
+  }
+
+  function multiItem(row) {
+    const current = () => dayRows(app.state, app.today).find((r) => r.id === row.id);
+    const apply = (next) => {
+      app.commit(next);
+      const now = current();
+      item.update({ count: now.count, side: sideOf(now) });
+      renderScore();
+    };
+    const item = countRow({
+      title: row.title,
+      tone: toneOf(row.points),
+      count: row.count,
+      side: sideOf(row),
+      onAdd: () => apply(toggleEntry(app.state, row.id, app.today)),
+      onCount: () => openCount(row.title, () => current()?.count ?? 0, (n) => apply(setCount(app.state, row.id, app.today, n))),
+    });
+    return item.el;
+  }
+
+  // Sayı kutucuğuna dokununca: fazla ya da eksik işareti düzeltme
+  function openCount(title, read, write) {
+    openSheet(title, () => {
+      const number = h('strong', { class: 'stepper-number', role: 'status' });
+      const step = (text, name, change) =>
+        h('button', { type: 'button', class: 'secondary', 'aria-label': name, onclick: () => { write(read() + change); show(); } }, text);
+      const less = step('−', 'Bir azalt', -1);
+      const more = step('+', 'Bir artır', 1);
+      const show = () => {
+        number.textContent = read();
+        less.disabled = read() === 0;
+        more.disabled = read() >= MAX_COUNT;
+      };
+      show();
+      return h('div', { class: 'stack' }, h('p', { class: 'hint' }, 'Bugün kaç kez yaptın?'), h('div', { class: 'stepper' }, less, number, more));
+    });
   }
 
   function renderDay() {
@@ -194,6 +235,8 @@ export function createCounterPage(app) {
         value: Math.abs(entry?.points ?? 1),
         max: 99,
       });
+      const often = (value, text, checked) =>
+        h('label', { class: 'chip' }, h('input', { type: 'radio', name: 'often', value, checked }), h('span', {}, text));
       const error = h('p', { class: 'error', role: 'alert' });
 
       function submit(e) {
@@ -210,7 +253,8 @@ export function createCounterPage(app) {
           return;
         }
         const sign = form.querySelector('[name=kind]:checked').value === 'neg' ? -1 : 1;
-        const data = { title: name, points: sign * amount };
+        const multi = form.querySelector('[name=often]:checked').value === 'many';
+        const data = { title: name, points: sign * amount, multi };
         app.commit(entry ? updateEntry(app.state, entry.id, data) : addEntry(app.state, data));
         close();
         app.render();
@@ -239,6 +283,12 @@ export function createCounterPage(app) {
           h('div', { class: 'chips' }, kind('pos', '+ Olumlu', !isNegative), kind('neg', '− Olumsuz', isNegative)),
         ),
         points.el,
+        h(
+          'fieldset',
+          {},
+          h('legend', {}, 'Günde kaç kez işaretlenir'),
+          h('div', { class: 'chips' }, often('once', 'Bir kez', !entry?.multi), often('many', 'Birden fazla', entry?.multi)),
+        ),
         error,
         h('button', { type: 'submit', class: 'primary' }, entry ? 'Kaydet' : 'Ekle'),
         entry ? h('button', { type: 'button', class: 'danger', onclick: askDelete }, 'Listeden sil') : null,
