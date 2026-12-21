@@ -12,7 +12,7 @@
 // =============================================================
 
 import { MAX_COUNT } from './counter.js';
-import { progress, replayLevel } from './levels.js';
+import { dayDone, progress, replayLevel } from './levels.js';
 
 const isObject = (v) => typeof v === 'object' && v !== null;
 
@@ -131,9 +131,20 @@ function mergeLevel(base, local, remote, today) {
     checks = { day: a.day, ids: mergeSet(base?.checks.day === a.day ? base.checks.ids : [], a.ids, r.ids) };
   }
 
+  // Haftalık görevlerin yapıldığı günler
+  const weekly = tasks.filter((t) => t.perWeek);
+  const marks = Object.fromEntries(
+    weekly.map((t) => {
+      const of = (l) => l?.marks?.[t.id] ?? [];
+      return [t.id, mergeSet(of(base), of(local), of(remote)).sort()];
+    }),
+  );
+  const facts = weekly.length > 0 ? { ...remote, tasks, marks } : { ...remote, tasks };
+  if (weekly.length === 0) delete facts.marks;
+
   const days = new Set(mergeSet(base?.doneDays ?? [], local.doneDays, remote.doneDays));
   // Görevlerin yarısı telefonda, yarısı bilgisayarda işaretlendiyse gün biter
-  if (tasks.every((t) => checks.ids.includes(t.id))) days.add(checks.day);
+  if (dayDone(facts, checks.day, checks.ids)) days.add(checks.day);
   else if (checks.day >= today) days.delete(checks.day);
   const doneDays = [...days].sort();
 
@@ -145,10 +156,9 @@ function mergeLevel(base, local, remote, today) {
 
   return replayLevel(
     {
-      ...remote,
+      ...facts,
       name: pick(base?.name, local.name, remote.name),
       days: finisher?.days ?? pick(base?.days, local.days, remote.days),
-      tasks,
       checks,
       doneDays,
     },

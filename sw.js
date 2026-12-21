@@ -7,7 +7,7 @@
 // yazman gereken değeri söyler.
 // =============================================================
 
-const VERSION = '12329020d4';
+const VERSION = '6a7c81098a';
 const CACHE = `gelisim-${VERSION}`;
 
 const FILES = [

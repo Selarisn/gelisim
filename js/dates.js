@@ -42,6 +42,9 @@ export function addDays(key, count) {
   return fromUtc(new Date(toUtc(key).getTime() + count * DAY_MS));
 }
 
+// from'dan to'ya kaç gün var (to önceyse eksi)
+export const daysBetween = (from, to) => Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
+
 // Haftanın pazartesisi (getUTCDay: 0 = pazar, 1 = pazartesi ...)
 function mondayOf(key) {
   return addDays(key, -((toUtc(key).getUTCDay() + 6) % 7));

@@ -5,7 +5,8 @@
 
 import { dayLabel, isLateNight } from './dates.js';
 import {
-  checkedIds, createLevel, editLevel, isTodayDone, lives, livesFor, nextStartDay, progress, refreshLevel, toggleTask,
+  MAX_PER_WEEK, WEEK, checkedIds, createLevel, editLevel, isTodayDone, lives, livesFor, nextStartDay, progress, refreshLevel,
+  toggleTask, weekStatus,
 } from './levels.js';
 import { checkRow, h, lateNote, numberChoice, openSheet, svg } from './ui.js';
 
@@ -207,7 +208,7 @@ export function createLevelsPage(app) {
       h(
         'div',
         { class: 'empty-state' },
-        h('p', {}, 'Her gün yapacağın birkaç görev seç. Her 7 güne 1 can verilir, kaçırdığın gün bir can götürür. Canın bitince kaçırırsan bölümün başına dönersin.'),
+        h('p', {}, 'Her gün ya da haftanın birkaç günü yapacağın görevleri seç. Her 7 güne 1 can verilir, kaçırdığın gün bir can götürür. Canın bitince kaçırırsan bölümün başına dönersin.'),
         h('button', { type: 'button', class: 'primary', onclick: () => openForm() }, 'Bölümü kur'),
       ),
     );
@@ -234,6 +235,18 @@ export function createLevelsPage(app) {
     return null;
   }
 
+  // Haftalık görevin altındaki küçük yazı: "Bu hafta 1/3 · 4 gün kaldı"
+  function weekNote(level, task, checked, waiting) {
+    if (!task.perWeek) return null;
+    if (waiting) return `${WEEK} günde ${task.perWeek}`;
+    const { before, left, required } = weekStatus(level, task, app.today);
+    const count = before + (checked ? 1 : 0);
+    let tail = left === 1 ? 'bugün son gün' : `${left} gün kaldı`;
+    if (count >= task.perWeek) tail = 'tamam';
+    else if (required && !checked) tail = 'bugün yapmalısın';
+    return `Bu hafta ${count}/${task.perWeek} · ${tail}`;
+  }
+
   function taskList(level, waiting) {
     const ids = checkedIds(level, app.today);
     return h(
@@ -247,15 +260,16 @@ export function createLevelsPage(app) {
           ? null
           : h('button', { type: 'button', class: 'text-button', onclick: () => openForm(level) }, 'Düzenle'),
       ),
-      level.tasks.map((task) =>
-        checkRow({
-          title: task.title,
+      level.tasks.map((task) => {
+        const note = weekNote(level, task, ids.includes(task.id), waiting);
+        return checkRow({
+          title: [task.title, note ? h('small', {}, note) : null],
           tone: 'level',
           checked: ids.includes(task.id),
           disabled: waiting,
           onToggle: (e) => onToggle(task.id, e.currentTarget),
-        }),
-      ),
+        });
+      }),
     );
   }
 
@@ -311,8 +325,18 @@ export function createLevelsPage(app) {
           h(
             'section',
             {},
-            h('h3', {}, 'Her gün yaptıkların'),
-            h('ul', {}, level.tasks.map((t) => h('li', { class: 'row level' }, h('span', { class: 'row-title' }, t.title)))),
+            h('h3', {}, 'Görevlerin'),
+            h(
+              'ul',
+              {},
+              level.tasks.map((t) =>
+                h(
+                  'li',
+                  { class: 'row level' },
+                  h('span', { class: 'row-title' }, t.title, h('small', {}, t.perWeek ? `${WEEK} günde ${t.perWeek}` : 'Her gün')),
+                ),
+              ),
+            ),
           ),
         ),
         number,
@@ -371,7 +395,9 @@ export function createLevelsPage(app) {
     const level = toggleTask(before, taskId, app.today);
     replaceCurrent(level);
     const dayChanged = isTodayDone(before, app.today) !== isTodayDone(level, app.today);
-    if (dayChanged || before.lost > 0 || before.spent > 0) {
+    // Haftalık görevin sayısı da değiştiği için satır yeniden çizilir
+    const weekly = level.tasks.some((t) => t.id === taskId && t.perWeek);
+    if (dayChanged || weekly || before.lost > 0 || before.spent > 0) {
       // Yol değişti: sayfayı yeniden çiz ve odağı aynı görevde bırak
       const position = [...button.parentElement.children].indexOf(button);
       render({ justDone: dayChanged && isTodayDone(level, app.today) });
@@ -432,6 +458,15 @@ export function createLevelsPage(app) {
           placeholder: tasks.children.length === 0 ? 'Örn. 20 sayfa kitap' : 'Bir görev daha',
           autocomplete: 'off',
         });
+        // Her gün mü, 7 günün kaçında mı yapılacak
+        const often = h(
+          'select',
+          { 'aria-label': 'Ne sıklıkla', class: 'often' },
+          h('option', { value: '', selected: !task?.perWeek }, 'Her gün'),
+          Array.from({ length: MAX_PER_WEEK }, (_, i) =>
+            h('option', { value: String(i + 1), selected: task?.perWeek === i + 1 }, `${WEEK} günde ${i + 1}`),
+          ),
+        );
         const remove = () => {
           row.remove();
           if (tasks.children.length === 0) addTask(null, true);
@@ -440,6 +475,7 @@ export function createLevelsPage(app) {
           'div',
           { class: 'task-input' },
           input,
+          often,
           h('button', { type: 'button', class: 'text-button', 'aria-label': 'Görevi çıkar', onclick: remove }, 'Çıkar'),
         );
         tasks.append(row);
@@ -453,8 +489,13 @@ export function createLevelsPage(app) {
         const data = {
           name: name.value.trim(),
           days: days.read(),
-          tasks: [...tasks.querySelectorAll('input')]
-            .map((i) => ({ id: i.dataset.id, title: i.value.trim() }))
+          tasks: [...tasks.querySelectorAll('.task-input')]
+            .map((row) => {
+              const input = row.querySelector('input');
+              const perWeek = Number(row.querySelector('select').value);
+              const task = { id: input.dataset.id, title: input.value.trim() };
+              return perWeek ? { ...task, perWeek } : task;
+            })
             .filter((t) => t.title),
         };
         if (!data.name) {
@@ -467,7 +508,7 @@ export function createLevelsPage(app) {
           return;
         }
         if (data.tasks.length === 0) {
-          error.textContent = 'En az bir günlük görev yaz.';
+          error.textContent = 'En az bir görev yaz.';
           tasks.querySelector('input').focus();
           return;
         }
@@ -493,9 +534,14 @@ export function createLevelsPage(app) {
         h(
           'fieldset',
           {},
-          h('legend', {}, 'Her gün yapılacak görevler'),
+          h('legend', {}, 'Görevler'),
           tasks,
           h('button', { type: 'button', class: 'add-row', onclick: () => addTask(null, true) }, 'Görev ekle'),
+          h(
+            'p',
+            { class: 'hint' },
+            `“${WEEK} günde 3” seçersen haftanın istediğin 3 gününde yaparsın. Yetişmeyecek hâle geldiği gün şart olur.`,
+          ),
         ),
         error,
         h('button', { type: 'submit', class: 'primary' }, level ? 'Kaydet' : 'Bölümü başlat'),

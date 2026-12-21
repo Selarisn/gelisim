@@ -152,3 +152,18 @@ test('iki cihazda ayrı bölüm kurulduysa ilerisi kalır', () => {
     assert.deepEqual(both.levels.map((l) => l.name), ['Bir']);
   }
 });
+
+test('haftalık görevin iki cihazda yapıldığı günler birlikte sayılır', () => {
+  const level = createLevel({ name: 'Spor', days: 14, tasks: [{ title: 'Antrenman', perWeek: 3 }] }, START);
+  const id = level.tasks[0].id;
+  const base = { ...emptyState(), levels: [level] };
+  const on = (s, n) => ({ ...s, levels: [toggleTask(refreshLevel(s.levels[0], day(n)), id, day(n))] });
+  const phone = on(on(base, 1), 2);
+  const computer = on(base, 3);
+  const both = merge(base, phone, computer, day(5));
+  assert.deepEqual(both.levels[0].marks[id], [day(1), day(2), day(3)]);
+  // Üç gün yapılmış, 5. gün hiçbir şey şart değil ve can gitmez
+  const later = refreshLevel(both.levels[0], day(8));
+  assert.equal(lives(later).used, 0);
+  assert.equal(progress(later), 8); // bugün (8. gün) dahil
+});

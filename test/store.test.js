@@ -58,3 +58,13 @@ test('okunamayan kayıt silinmez, kenara konur', () => {
   assert.deepEqual(load(storage), emptyState());
   assert.equal(storage.getItem(`${STORAGE_KEY}-bozuk`), '{bozuk');
 });
+
+test('haftalık görevli bölüm kaydedilip açılır, 7 günde 7 kabul edilmez', async () => {
+  const { createLevel, toggleTask } = await import('../js/levels.js');
+  let level = createLevel({ name: 'Spor', days: 14, tasks: [{ title: 'Antrenman', perWeek: 3 }] }, '2026-12-01');
+  level = toggleTask(level, level.tasks[0].id, '2026-12-01');
+  const state = { ...emptyState(), levels: [level] };
+  assert.deepEqual(parseState(JSON.stringify(state)), state);
+  const wrong = { ...state, levels: [{ ...level, tasks: [{ ...level.tasks[0], perWeek: 7 }] }] };
+  assert.throws(() => parseState(JSON.stringify(wrong)));
+});

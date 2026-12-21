@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { addDays } from '../js/dates.js';
 import {
   checkedIds, createLevel, editLevel, isPending, isTodayDone, lives, nextStartDay, progress, refreshLevel, toggleTask, upgradeLevel,
+  weekStatus,
 } from '../js/levels.js';
 
 const START = '2026-12-01';
@@ -206,4 +207,81 @@ test('sekmedeki nokta yalnızca bugün görev kaldıysa görünür', () => {
   assert.equal(isPending(refreshLevel(l, day(2)), day(2)), true);
   l = finishDays(l, 2, 3);
   assert.equal(isPending(l, day(4)), false); // bölüm bitti
+});
+
+// ---- Haftalık görevler ----------------------------------------
+const weekly = (days = 14, perWeek = 3, daily = false) =>
+  createLevel(
+    {
+      name: 'Spor',
+      days,
+      tasks: [...(daily ? [{ title: 'Kitap' }] : []), { title: 'Antrenman', perWeek }],
+    },
+    START,
+  );
+const gym = (l) => l.tasks.find((t) => t.perWeek);
+
+// Haftalık görevi verilen günlerde yapar, diğer günleri yalnızca geçirir
+function live(level, until, doneOn) {
+  for (let n = 1; n <= until; n += 1) {
+    level = refreshLevel(level, day(n));
+    if (doneOn.includes(n)) level = toggleTask(level, gym(level).id, day(n));
+  }
+  return level;
+}
+
+test('7 günde 3 gün yapılan haftalık görev can götürmez', () => {
+  // 8. gün de şart bir şey olmadığı için kendiliğinden tamam
+  const l = refreshLevel(live(weekly(), 7, [1, 3, 6]), day(8));
+  assert.equal(progress(l), 8);
+  assert.equal(lives(l).used, 0);
+});
+
+test('haftalık görev, yetişmeyecek hâle geldiği gün şart olur', () => {
+  let l = live(weekly(), 4, []);
+  // 4 gün geçti, hiç yapılmadı: kalan 3 günün hepsi şart değil mi?
+  assert.equal(progress(l), 4);
+  l = refreshLevel(l, day(5));
+  assert.equal(weekStatus(l, gym(l), day(5)).required, true);
+  assert.equal(isPending(l, day(5)), true);
+  // 5. gün yapılmadı: bir can gider. 6 ve 7'de yapınca başka can gitmez.
+  l = live(l, 7, [6, 7]);
+  l = refreshLevel(l, day(8));
+  assert.deepEqual(l.missed, [day(5)]);
+  assert.equal(progress(l), 7); // 1-4, 6, 7 ve bugün (8)
+});
+
+test('her yeni hafta sayım sıfırdan başlar', () => {
+  let l = live(weekly(), 7, [1, 2, 3]);
+  l = refreshLevel(l, day(8));
+  const week = weekStatus(l, gym(l), day(8));
+  assert.equal(week.before, 0);
+  assert.equal(week.left, 7);
+  // İkinci haftada da 3 gün yapılınca bölüm biter
+  l = refreshLevel(live(l, 14, [8, 9, 10]), day(15));
+  assert.equal(l.completedOn, day(14));
+  assert.equal(lives(l).used, 0);
+});
+
+test('karışık bölümde gün, günlük görev ve o gün şart olan haftalık görevle biter', () => {
+  let l = weekly(14, 3, true);
+  const [book, sport] = l.tasks;
+  for (let n = 1; n <= 4; n += 1) {
+    l = toggleTask(refreshLevel(l, day(n)), book.id, day(n));
+    assert.equal(isTodayDone(l, day(n)), true);
+  }
+  l = toggleTask(refreshLevel(l, day(5)), book.id, day(5));
+  assert.equal(isTodayDone(l, day(5)), false, 'spor bugün şart');
+  l = toggleTask(l, sport.id, day(5));
+  assert.equal(isTodayDone(l, day(5)), true);
+});
+
+test('her günden haftalığa çevrilen görev bugünü sayar', () => {
+  let l = make(7);
+  const [first, second] = l.tasks;
+  l = toggleTask(l, first.id, day(1));
+  l = editLevel(l, { name: l.name, days: 7, tasks: [{ ...first, perWeek: 2 }, second] }, day(1));
+  assert.deepEqual(l.marks, { [first.id]: [day(1)] });
+  l = editLevel(l, { name: l.name, days: 7, tasks: [{ id: first.id, title: first.title }, second] }, day(1));
+  assert.equal('marks' in l, false);
 });

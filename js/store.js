@@ -4,7 +4,7 @@
 // =============================================================
 
 import { isDayKey } from './dates.js';
-import { upgradeLevel } from './levels.js';
+import { MAX_PER_WEEK, upgradeLevel } from './levels.js';
 
 export const STORAGE_KEY = 'gelisim';
 export const VERSION = 2; // 2: bölümlere can eklendi
@@ -15,6 +15,8 @@ const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isText = (v) => typeof v === 'string' && v.length > 0;
 const isPoints = (v) => Number.isInteger(v) && v !== 0;
 const isCount = (v) => Number.isInteger(v) && v >= 0;
+
+const isPerWeek = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_PER_WEEK;
 
 const isEntry = (e) =>
   isObject(e) && isText(e.id) && isText(e.title) && isPoints(e.points) && (e.multi === undefined || e.multi === true);
@@ -40,7 +42,8 @@ const isBaseLevel = (l) =>
   l.days > 0 &&
   Array.isArray(l.tasks) &&
   l.tasks.length > 0 &&
-  l.tasks.every((t) => isObject(t) && isText(t.id) && isText(t.title)) &&
+  l.tasks.every((t) => isObject(t) && isText(t.id) && isText(t.title) && (t.perWeek === undefined || isPerWeek(t.perWeek))) &&
+  (l.marks === undefined || (isObject(l.marks) && Object.values(l.marks).every((d) => Array.isArray(d) && d.every(isDayKey)))) &&
   isDayKey(l.startDay) &&
   Array.isArray(l.doneDays) &&
   l.doneDays.every(isDayKey) &&

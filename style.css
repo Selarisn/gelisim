@@ -514,7 +514,27 @@ input[type='text']:focus, input[type='number']:focus { outline: none; border-col
 .custom-number { margin-top: 8px; }
 fieldset .hint { margin-top: 10px; }
 
-.task-input { display: flex; gap: 10px; margin-bottom: 8px; }
+/* Görev adı tam genişlikte, altında sıklık seçici ve "Çıkar" */
+.task-input {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 14px;
+}
+.task-input input { grid-column: 1 / -1; }
+.task-input .text-button { grid-column: 3; }
+.often {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.often:focus { outline: none; border-color: var(--ink); }
 .error { color: var(--neg); font-weight: 600; }
 .error:empty { display: none; }
 .hint { color: var(--muted); font-size: 15px; }
